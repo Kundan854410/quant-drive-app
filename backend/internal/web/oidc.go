@@ -23,6 +23,7 @@ import (
 const (
 	oidcStateCookieName    = "filebrowser_oidc_state"
 	oidcRedirectCookieName = "filebrowser_oidc_redirect"
+	oidcVerifierCookieName = "filebrowser_oidc_verifier"
 	oidcFlowCookieMaxAge   = 600 // seconds
 	oidcStateBytes         = 16
 	oidcStateHexLength     = oidcStateBytes * 2
@@ -256,7 +257,14 @@ func oidcLoginHandler(w http.ResponseWriter, r *http.Request, d *Context) (int, 
 	http.SetCookie(w, oidcFlowCookie(r, attemptCookieName(oidcStateCookieName, state), state, oidcFlowCookieMaxAge))
 	http.SetCookie(w, oidcFlowCookie(r, attemptCookieName(oidcRedirectCookieName, state), postLogin, oidcFlowCookieMaxAge))
 
-	authURL := oauth2Config.AuthCodeURL(state)
+	var authCodeOpts []oauth2.AuthCodeOption
+	if oidcCfg.PKCE {
+		verifier := oauth2.GenerateVerifier()
+		http.SetCookie(w, oidcFlowCookie(r, attemptCookieName(oidcVerifierCookieName, state), verifier, oidcFlowCookieMaxAge))
+		authCodeOpts = append(authCodeOpts, oauth2.S256ChallengeOption(verifier))
+	}
+
+	authURL := oauth2Config.AuthCodeURL(state, authCodeOpts...)
 	http.Redirect(w, r, authURL, http.StatusFound)
 	return 0, nil
 }
@@ -298,6 +306,12 @@ func oidcCallbackHandler(w http.ResponseWriter, r *http.Request, d *Context) (in
 	if stateErr != nil {
 		return status, stateErr
 	}
+	var codeVerifier string
+	verifierName := attemptCookieName(oidcVerifierCookieName, r.URL.Query().Get("state"))
+	if verifierCookie, vErr := r.Cookie(verifierName); vErr == nil {
+		codeVerifier = verifierCookie.Value
+		http.SetCookie(w, oidcFlowCookie(r, verifierName, "", -1))
+	}
 	// Providers report denials (RFC 6749 4.1.2.1) via error params and send no code.
 	if e := r.URL.Query().Get("error"); e != "" {
 		logger.Warningf("OIDC provider returned error %q: %q", e, r.URL.Query().Get("error_description"))
@@ -315,8 +329,16 @@ func oidcCallbackHandler(w http.ResponseWriter, r *http.Request, d *Context) (in
 		Scopes:       strings.Fields(oidcCfg.Scopes),
 	}
 
+	var exchangeOpts []oauth2.AuthCodeOption
+	if oidcCfg.PKCE {
+		if codeVerifier == "" {
+			return http.StatusBadRequest, fmt.Errorf("missing OIDC PKCE verifier")
+		}
+		exchangeOpts = append(exchangeOpts, oauth2.VerifierOption(codeVerifier))
+	}
+
 	// Exchange the authorization code for tokens
-	token, err := oauth2Config.Exchange(ctx, code)
+	token, err := oauth2Config.Exchange(ctx, code, exchangeOpts...)
 	if err != nil {
 		logger.Errorf("failed to exchange token: %v", err)
 		return http.StatusInternalServerError, fmt.Errorf("failed to exchange token: %v", err)

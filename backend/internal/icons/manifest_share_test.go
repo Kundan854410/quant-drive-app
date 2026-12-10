@@ -51,7 +51,7 @@ func TestShareHashFromHTTPPathRejectsEmbeddedPrefix(t *testing.T) {
 
 func TestManifestForShare(t *testing.T) {
 	CachedManifest = PWAManifest{
-		Name:     "FileBrowser Quantum",
+		Name:     "QuantDrive",
 		StartURL: "/testing/",
 		Scope:    "/testing/",
 		ID:       "/testing/",
@@ -79,7 +79,7 @@ func TestManifestForShare(t *testing.T) {
 
 func TestManifestForShareTruncatesLongName(t *testing.T) {
 	CachedManifest = PWAManifest{
-		Name:     "FileBrowser Quantum",
+		Name:     "QuantDrive",
 		StartURL: "/testing/",
 		Scope:    "/testing/",
 		ID:       "/testing/",

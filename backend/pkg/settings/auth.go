@@ -159,6 +159,7 @@ type OidcConfig struct {
 	ClientSecret string                `json:"clientSecret"` // secret: client secret of the OIDC application
 	IssuerUrl    string                `json:"issuerUrl"`    // authorization URL of the OIDC provider
 	Scopes       string                `json:"scopes"`       // scopes to request from the OIDC provider
+	PKCE         bool                  `json:"pkce"`         // enable OAuth2 PKCE (S256) for authorization code flow
 	Provider     *oidc.Provider        `json:"-"`            // OIDC provider
 	Verifier     *oidc.IDTokenVerifier `json:"-"`            // OIDC verifier
 }
@@ -259,7 +260,7 @@ func validateOidcAuth() error {
 	customClient := &http.Client{
 		Transport: &userAgentTransport{
 			base:      transport,
-			userAgent: fmt.Sprintf("FileBrowser Quantum - %s (OIDC Client)", version.Version),
+			userAgent: fmt.Sprintf("QuantDrive - %s (OIDC Client)", version.Version),
 		},
 	}
 

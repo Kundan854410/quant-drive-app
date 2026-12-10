@@ -1,0 +1,38 @@
+{
+  "schemaVersion": "1.0.0",
+  "name": "quant-drive-app",
+  "wave": "W2",
+  "role": "QuantDrive — Quantrinity's Sovereign Cloud Drive & File Manager (Apache-2.0 fork of gtsteffaniak/filebrowser with QuantID OIDC PKCE & Cloudflare R2/S3 mount support)",
+  "standalone": true,
+  "defaultBranch": "main",
+  "license": "Apache-2.0",
+  "adr": [
+    "ADR-011",
+    "ADR-023",
+    "ADR-024",
+    "ADR-025",
+    "ADR-031"
+  ],
+  "domains": [
+    "drive.quantrinity.in"
+  ],
+  "ports": {
+    "web": 3024
+  },
+  "databases": [
+    "quantdrive"
+  ],
+  "natsPrefix": "quant.drive",
+  "boundaries": {
+    "identity": "quant-mail/QuantID OIDC PKCE (https://id.quantmail.in/oidc)",
+    "objectStorage": "Cloudflare R2 / S3-compatible mount or SeaweedFS",
+    "consumerUiInsideQuantPlatform": false
+  },
+  "upstreams": [
+    {
+      "repo": "gtsteffaniak/filebrowser",
+      "license": "Apache-2.0",
+      "pattern": "soft-fork"
+    }
+  ]
+}

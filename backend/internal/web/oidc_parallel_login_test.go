@@ -94,3 +94,68 @@ func TestOidcLoginAttemptsDoNotInterfere(t *testing.T) {
 		})
 	}
 }
+
+func TestOidcPKCEChallengeAndVerifierCookie(t *testing.T) {
+	const origin = "https://drive.quantrinity.in"
+	discovery := &http.Client{Transport: oidcDiscoveryTransport{}}
+	provider, err := oidc.NewProvider(oidc.ClientContext(context.Background(), discovery), "https://identity.example.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldAuth := settings.Config.Auth.Methods.OidcAuth
+	oldHTTP := settings.Config.Http
+	t.Cleanup(func() {
+		settings.Config.Auth.Methods.OidcAuth = oldAuth
+		settings.Config.Http = oldHTTP
+	})
+	settings.Config.Auth.Methods.OidcAuth.Enabled = true
+	settings.Config.Auth.Methods.OidcAuth.Provider = provider
+	settings.Config.Auth.Methods.OidcAuth.ClientID = "quantdrive"
+	settings.Config.Auth.Methods.OidcAuth.Scopes = "openid email profile"
+	settings.Config.Auth.Methods.OidcAuth.PKCE = true
+	settings.Config.Http.BaseURL = "/"
+	settings.Config.Http.TrustProxyHeaders = false
+
+	req := httptest.NewRequest(http.MethodGet, origin+"/api/auth/oidc/login", nil)
+	res := httptest.NewRecorder()
+	if _, err := oidcLoginHandler(res, req, nil); err != nil {
+		t.Fatal(err)
+	}
+	if res.Code != http.StatusFound {
+		t.Fatalf("login response = %d", res.Code)
+	}
+	location, err := url.Parse(res.Header().Get("Location"))
+	if err != nil {
+		t.Fatalf("parse location: %v", err)
+	}
+	if got := location.Query().Get("code_challenge_method"); got != "S256" {
+		t.Fatalf("code_challenge_method = %q, want S256", got)
+	}
+	if got := location.Query().Get("code_challenge"); got == "" {
+		t.Fatal("expected non-empty code_challenge")
+	}
+	state := location.Query().Get("state")
+	if state == "" {
+		t.Fatal("expected non-empty state")
+	}
+
+	var verifierCookie *http.Cookie
+	for _, c := range res.Result().Cookies() {
+		if c.Name == attemptCookieName(oidcVerifierCookieName, state) {
+			verifierCookie = c
+			break
+		}
+	}
+	if verifierCookie == nil || verifierCookie.Value == "" {
+		t.Fatal("expected PKCE verifier cookie to be set")
+	}
+
+	// Callback without verifier cookie must reject when PKCE is enabled.
+	cbReq := httptest.NewRequest(http.MethodGet, origin+"/api/auth/oidc/callback?state="+url.QueryEscape(state)+"&code=abc", nil)
+	cbReq.AddCookie(&http.Cookie{Name: attemptCookieName(oidcStateCookieName, state), Value: state})
+	cbRes := httptest.NewRecorder()
+	status, cbErr := oidcCallbackHandler(cbRes, cbReq, nil)
+	if status != http.StatusBadRequest || cbErr == nil || !strings.Contains(cbErr.Error(), "PKCE") {
+		t.Fatalf("expected 400 missing PKCE verifier, got (%d, %v)", status, cbErr)
+	}
+}

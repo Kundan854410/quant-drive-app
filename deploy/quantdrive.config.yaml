@@ -1,0 +1,105 @@
+# QuantDrive Production Configuration (drive.quantrinity.in)
+# Pre-wired for QuantID OIDC (PKCE S256) and Cloudflare R2 / S3 POSIX mount.
+#
+# Environment variable overrides supported by the runtime:
+#   FILEBROWSER_CONFIG=/etc/quantdrive/quantdrive.config.yaml
+#   FILEBROWSER_OIDC_CLIENT_SECRET=<secret>  (or set QUANTDRIVE_OIDC_CLIENT_SECRET)
+#   FILEBROWSER_JWT_TOKEN_SECRET=<hmac-secret>
+#   FILEBROWSER_DATABASE_PATH=/var/lib/quantdrive/quantdrive.sqlite
+
+http:
+  port: 3024
+  listen: "0.0.0.0"
+  baseURL: "/"
+  externalUrl: "https://drive.quantrinity.in"
+  trustProxyHeaders: true
+  trustedProxies:
+    - "127.0.0.1/32"
+    - "10.0.0.0/8"
+    - "172.16.0.0/12"
+    - "192.168.0.0/16"
+
+server:
+  cacheDir: "/var/cache/quantdrive"
+  cacheDirCleanup: false
+  cacheDirMaxSizeMB: 4096
+  maxArchiveSize: 20
+  database:
+    path: "/var/lib/quantdrive/quantdrive.sqlite"
+  logging:
+    - output: "stdout"
+      levels: "info|warning|error"
+      json: true
+  # ---------------------------------------------------------------------------
+  # Storage Sources — Cloudflare R2 / S3 Object Storage Mount Notes
+  # ---------------------------------------------------------------------------
+  # QuantDrive reads/writes POSIX-mounted storage paths. To back `/mnt/quantdrive-r2`
+  # with Cloudflare R2 (or SeaweedFS S3v4 sidecar per ADR-025 / ADR-031):
+  #
+  # Option A — rclone mount (recommended for Cloudflare R2 S3v4):
+  #   rclone mount quantr2:<bucket> /mnt/quantdrive-r2 \
+  #     --vfs-cache-mode full \
+  #     --vfs-cache-max-size 20G \
+  #     --dir-cache-time 30s \
+  #     --allow-other
+  #   Endpoint: https://<CF_ACCOUNT_ID>.r2.cloudflarestorage.com (region: auto)
+  #
+  # Option B — GeeseFS / s3fs-fuse / SeaweedFS FUSE mount:
+  #   Mount the R2 or SeaweedFS S3 gateway at /mnt/quantdrive-r2 before starting
+  #   QuantDrive, and keep `server.cacheDir` on fast local NVMe SSD (>= 20 GB free).
+  #
+  # Notes for object-storage mounts:
+  #   - `useLogicalSize: true` avoids `du` block-size inflation on FUSE mounts.
+  #   - Keep `server.cacheDir` on local disk (not on the R2 FUSE mount) so SQLite
+  #     indexes, thumbnails, and download spools maintain low-latency I/O.
+  # ---------------------------------------------------------------------------
+  sources:
+    - path: "/mnt/quantdrive-r2"
+      name: "QuantDrive"
+      config:
+        defaultEnabled: true
+        defaultUserScope: "/"
+        createUserDir: true
+        useLogicalSize: true
+        defaultPermissions:
+          view: true
+          download: true
+          modify: true
+          delete: true
+          create: true
+
+auth:
+  tokenExpirationHours: 12
+  methods:
+    password:
+      enabled: false
+    oidc:
+      enabled: true
+      issuerUrl: "https://id.quantmail.in/oidc"
+      clientId: "quantdrive"
+      # Set QUANTDRIVE_OIDC_CLIENT_SECRET in env if QuantID issues a confidential
+      # secret; leave empty for a public PKCE (S256) client.
+      clientSecret: "${QUANTDRIVE_OIDC_CLIENT_SECRET}"
+      pkce: true
+      scopes: "openid email profile"
+      userIdentifier: "preferred_username"
+      groupsClaim: "groups"
+      adminGroup: "quant-admins"
+      logoutRedirectUrl: "https://id.quantmail.in/oidc/logout"
+
+frontend:
+  name: "QuantDrive"
+  description: "QuantDrive — Quantrinity's Sovereign Cloud Drive & File Manager (drive.quantrinity.in)"
+  oidcLoginButtonText: "Sign in with QuantID"
+  disableDefaultLinks: true
+
+userDefaults:
+  ui:
+    darkMode: "dark"
+    locale: "en"
+  account:
+    permissions:
+      share: true
+      api: false
+      admin: false
+      realtime: true

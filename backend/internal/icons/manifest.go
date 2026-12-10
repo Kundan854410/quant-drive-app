@@ -96,7 +96,13 @@ func InitializePWAManifest() {
 	config := &settings.Config
 	staticURL := config.Http.BaseURL + "public/static"
 	title := config.Frontend.Name
+	if strings.TrimSpace(title) == "" {
+		title = "QuantDrive"
+	}
 	description := config.Frontend.Description
+	if strings.TrimSpace(description) == "" {
+		description = "QuantDrive — Quantrinity's Sovereign Cloud Drive & File Manager for the web."
+	}
 	pwaIcon192 := staticURL + "/icons/pwa-icon-192.png"
 	pwaIcon256 := staticURL + "/icons/pwa-icon-256.png"
 	pwaIcon512 := staticURL + "/icons/pwa-icon-512.png"
